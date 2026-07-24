@@ -1,0 +1,680 @@
+GUION PARA EXPLICAR EL PROYECTO: VARK + PERSONALIDAD
+
+1. PRESENTACION INICIAL
+
+Buenos dias, profesor. Mi proyecto es una aplicacion web llamada VARK + Personalidad.
+El objetivo principal es que los alumnos puedan registrarse, iniciar sesion, contestar
+dos tipos de pruebas y consultar sus resultados.
+
+Las dos pruebas que maneja el sistema son:
+
+- VARK, que identifica el estilo de aprendizaje del alumno: Visual, Aural, Lectura o Kinestesico.
+- Personalidad, que calcula un tipo de personalidad estilo MBTI, por ejemplo ESTJ, INFP, etc.
+
+Ademas, el proyecto tiene un panel de administrador donde se pueden gestionar usuarios,
+grupos, preguntas, resultados, reportes y mensajes de contacto.
+
+
+2. TECNOLOGIAS UTILIZADAS
+
+El proyecto esta hecho con:
+
+- Node.js como entorno para ejecutar JavaScript del lado del servidor.
+- Express para crear el servidor web y las rutas de la API.
+- Prisma como ORM, es decir, como puente entre el codigo y la base de datos.
+- SQL Server como base de datos.
+- HTML, CSS y JavaScript para la interfaz del usuario.
+- JWT para manejar sesiones seguras.
+- bcryptjs para encriptar las contrasenas.
+- Chart.js para mostrar graficas de resultados.
+
+El archivo package.json contiene las dependencias y los comandos principales.
+Por ejemplo:
+
+- npm run dev: ejecuta el servidor en modo desarrollo.
+- npm start: ejecuta el servidor normalmente.
+- npm run seed: carga datos iniciales como el administrador, grupos y preguntas.
+
+
+3. ESTRUCTURA GENERAL DEL PROYECTO
+
+La estructura del proyecto esta dividida asi:
+
+- src: contiene el backend.
+- public: contiene la pagina publica del alumno.
+- public/admin: contiene el panel de administrador.
+- prisma: contiene el esquema de la base de datos y el archivo seed.
+- package.json: define dependencias y scripts.
+- README.md: explica como configurar y ejecutar el proyecto.
+- VARK_Personalidad.sql: script SQL para crear o cargar la base de datos.
+
+Esta separacion ayuda a que el proyecto sea mas ordenado: el backend maneja la logica
+y la base de datos, mientras que public maneja lo que ve el usuario en el navegador.
+
+
+4. ARCHIVO PRINCIPAL DEL SERVIDOR: src/server.js
+
+El archivo src/server.js es el punto de entrada del backend.
+
+Primero importa las librerias principales:
+
+- dotenv/config para leer variables de entorno desde el archivo .env.
+- express para crear el servidor.
+- cors para permitir peticiones entre cliente y servidor.
+- morgan para mostrar logs de las peticiones.
+- path para manejar rutas de archivos.
+- api desde src/routes/api.js para conectar todas las rutas de la API.
+
+Despues se crea la aplicacion con express:
+
+const app = express();
+
+Luego se configura el puerto. Si existe PORT en el archivo .env, usa ese valor.
+Si no, usa el puerto 3000.
+
+Tambien se configuran middlewares:
+
+- cors(): habilita el acceso a la API.
+- express.json(): permite recibir datos en formato JSON.
+- express.urlencoded(): permite recibir datos enviados por formularios.
+- morgan("dev"): muestra en consola las peticiones.
+- express.static("public"): hace publica la carpeta public para servir HTML, CSS y JS.
+
+Despues se monta la API:
+
+app.use("/api", api);
+
+Esto significa que todas las rutas del backend empiezan con /api.
+
+Tambien tiene rutas especiales para el panel admin:
+
+- /admin
+- /admin/*
+
+Ambas mandan el archivo public/admin/index.html.
+
+Al final hay dos manejadores importantes:
+
+- Uno para rutas no encontradas, que responde 404.
+- Otro para errores generales, incluyendo errores de Prisma.
+
+Finalmente, app.listen inicia el servidor.
+
+
+5. RUTAS PRINCIPALES: src/routes/api.js
+
+El archivo src/routes/api.js funciona como el indice de todas las rutas.
+
+Primero crea un Router de Express.
+Tambien define una ruta de prueba:
+
+GET /api/health
+
+Esa ruta sirve para comprobar que el servidor esta funcionando.
+
+Luego conecta los modulos:
+
+- /api/auth para autenticacion.
+- /api/usuarios para usuarios.
+- /api/grupos para grupos.
+- /api/vark para preguntas, respuestas y resultados VARK.
+- /api/personalidad para preguntas, respuestas y resultados de personalidad.
+- /api/resultados para consultar resultados generales o propios.
+- /api/dashboard para estadisticas y graficas.
+- /api/contacto para mensajes de contacto.
+
+La idea es que api.js no tenga toda la logica, solo organiza las rutas.
+
+
+6. CONEXION A BASE DE DATOS: src/config/prisma.js
+
+El archivo src/config/prisma.js crea el cliente de Prisma.
+
+PrismaClient es el objeto que permite hacer consultas a SQL Server usando JavaScript,
+por ejemplo crear usuarios, buscar preguntas o guardar resultados.
+
+El codigo usa una clase PrismaService con una instancia unica.
+Esto evita crear muchas conexiones innecesarias a la base de datos.
+
+La conexion real se toma desde la variable DATABASE_URL del archivo .env.
+
+
+7. MODELOS DE BASE DE DATOS: prisma/schema.prisma
+
+El archivo prisma/schema.prisma define las tablas del proyecto.
+
+Los modelos principales son:
+
+- Usuario: guarda alumnos y administradores.
+- Grupo: guarda grupos escolares.
+- UsuarioGrupo: relaciona usuarios con grupos.
+- PreguntaVARK: guarda preguntas del test VARK.
+- OpcionVARK: guarda opciones de cada pregunta VARK y su tipo V, A, R o K.
+- RespuestaVARK: guarda las opciones elegidas por el usuario.
+- ResultadoVARK: guarda el puntaje final de VARK.
+- PreguntaPersonalidad: guarda preguntas del test de personalidad.
+- OpcionPersonalidad: guarda opciones con dimensiones E, I, S, N, T, F, J o P.
+- RespuestaPersonalidad: guarda respuestas del usuario.
+- ResultadoPersonalidad: guarda el resultado MBTI final.
+- HistorialResultados: guarda un historial de pruebas realizadas.
+- Contacto: guarda mensajes enviados desde la pagina.
+
+Un ejemplo importante es Usuario:
+
+El usuario tiene Nombre, Correo, Password, TipoUsuario, Activo y FechaRegistro.
+Tambien tiene relaciones con grupos, respuestas y resultados.
+
+Otro ejemplo es ResultadoVARK:
+
+Guarda los puntos de Visual, Aural, Lectura y Kinestesico, y tambien el ResultadoFinal.
+
+En ResultadoPersonalidad se guardan los puntos de E, I, S, N, T, F, J y P,
+y el campo TipoMBTI con el tipo final.
+
+
+8. AUTENTICACION: auth.routes, auth.controller y auth.service
+
+La autenticacion se divide en tres partes:
+
+- auth.routes.js define las rutas.
+- auth.controller.js recibe las peticiones.
+- auth.service.js contiene la logica real.
+
+Las rutas principales son:
+
+- POST /api/auth/register: registra un alumno nuevo.
+- POST /api/auth/login: inicia sesion como alumno o usuario normal.
+- POST /api/auth/admin/login: inicia sesion solo si el usuario es administrador.
+- GET /api/auth/me: devuelve la informacion del usuario autenticado.
+
+En AuthService, el metodo register valida que existan Nombre, Correo y Password.
+Tambien revisa que el correo no este repetido.
+
+La contrasena no se guarda como texto normal.
+Antes de guardarla se manda a hashPassword, que usa bcrypt.
+
+Cuando el usuario inicia sesion, login busca el correo, revisa que el usuario este activo
+y compara la contrasena con verifyPassword.
+
+Si todo es correcto, se genera un token JWT.
+Ese token contiene datos como:
+
+- id del usuario.
+- correo.
+- rol o TipoUsuario.
+
+El frontend guarda ese token en localStorage para poder hacer peticiones protegidas.
+
+
+9. MIDDLEWARE DE SEGURIDAD: src/middleware/auth.js
+
+El middleware auth.js protege rutas que no deben ser publicas.
+
+La funcion authenticate revisa si la peticion trae un header Authorization con formato:
+
+Bearer token
+
+Si el token existe, lo valida con JWT.
+Despues busca al usuario en la base de datos y revisa que este activo.
+
+Si todo es correcto, agrega la informacion del usuario en req.user.
+Eso permite que los controladores sepan quien hizo la peticion.
+
+Tambien existe requireRole, que limita una ruta segun el rol.
+
+Por ejemplo:
+
+- requireAdmin permite solo administradores.
+- requireAlumno permite alumnos y administradores.
+
+Esto es importante porque el alumno puede responder tests, pero solo el administrador
+puede crear preguntas, editar usuarios o consultar reportes completos.
+
+
+10. CONTROLADORES
+
+Los controladores estan en src/controllers.
+
+Su trabajo es recibir la peticion HTTP, tomar datos de req.body, req.params o req.query,
+llamar al servicio correspondiente y responder con JSON.
+
+Por ejemplo:
+
+- AuthController llama a AuthService.
+- VarkController llama a VarkService.
+- PersonalidadController llama a PersonalidadService.
+- UsuariosController llama a UsuariosService.
+- ResultadosController llama a ResultadosService.
+
+Los controladores usan asyncHandler.
+Ese helper evita repetir try/catch en todos los metodos.
+Si ocurre un error, asyncHandler lo manda al manejador de errores de server.js.
+
+
+11. SERVICIOS
+
+Los servicios estan en src/services.
+
+Aqui esta la logica mas importante del proyecto.
+Los servicios no se encargan directamente de las rutas, sino de las reglas del sistema.
+
+Ejemplos:
+
+- AuthService: registra usuarios, inicia sesion y genera tokens.
+- UsuariosService: lista, crea, actualiza y desactiva usuarios.
+- GruposService: crea grupos y asigna alumnos a grupos.
+- VarkService: administra preguntas VARK y calcula resultados.
+- PersonalidadService: administra preguntas de personalidad y calcula MBTI.
+- ResultadosService: une resultados, dashboard y reportes.
+- ContactoService: guarda y consulta mensajes de contacto.
+
+Esta separacion hace que el codigo sea mas facil de mantener, porque si cambia una regla,
+normalmente se modifica en el servicio correspondiente.
+
+
+12. LOGICA DEL TEST VARK
+
+El test VARK se maneja principalmente en src/services/vark.service.js.
+
+VARK tiene cuatro categorias:
+
+- V: Visual.
+- A: Aural.
+- R: Lectura.
+- K: Kinestesico.
+
+Cada opcion de una pregunta tiene un TipoVARK.
+Cuando el alumno responde, el frontend manda al backend un arreglo con los OpcionID elegidos.
+
+El metodo responder hace lo siguiente:
+
+1. Valida que el UsuarioID sea correcto.
+2. Valida que se haya mandado al menos una respuesta.
+3. Revisa que el usuario exista y este activo.
+4. Busca las opciones elegidas en la base de datos.
+5. Suma puntos segun el TipoVARK de cada opcion.
+6. Calcula el resultado dominante.
+7. Guarda las respuestas en RespuestaVARK.
+8. Guarda el resultado final en ResultadoVARK.
+9. Guarda una entrada en HistorialResultados.
+
+La funcion dominantVark compara los puntajes.
+Si solo una categoria tiene el puntaje mas alto, esa es el resultado final.
+Si hay empate, el resultado es "Multimodal".
+
+Por ejemplo, si un alumno tiene:
+
+- Visual: 5
+- Aural: 2
+- Lectura: 3
+- Kinestesico: 4
+
+El resultado final seria Visual.
+
+Si Visual y Kinestesico empatan con el puntaje mayor, el resultado seria Multimodal.
+
+
+13. LOGICA DEL TEST DE PERSONALIDAD
+
+El test de personalidad se maneja en src/services/personalidad.service.js.
+
+Aqui las dimensiones son:
+
+- E o I
+- S o N
+- T o F
+- J o P
+
+Cada opcion tiene una Dimension.
+Cuando el alumno responde, el sistema suma puntos en cada letra.
+
+El metodo responder hace lo siguiente:
+
+1. Valida al usuario.
+2. Recibe las opciones seleccionadas.
+3. Revisa que las opciones existan.
+4. Verifica que solo haya una opcion por pregunta.
+5. Verifica que se hayan respondido todas las preguntas.
+6. Suma puntos por dimension.
+7. Calcula el tipo MBTI.
+8. Guarda respuestas, resultado e historial.
+
+La funcion calculateType arma el tipo final comparando pares:
+
+- Si E es mayor o igual que I, toma E; si no, toma I.
+- Si S es mayor o igual que N, toma S; si no, toma N.
+- Si T es mayor o igual que F, toma T; si no, toma F.
+- Si J es mayor o igual que P, toma J; si no, toma P.
+
+Por ejemplo, si gana E, S, T y J, el resultado seria ESTJ.
+
+
+14. USUARIOS Y GRUPOS
+
+El modulo de usuarios permite administrar alumnos y administradores.
+
+UsuariosService permite:
+
+- Listar usuarios con filtros.
+- Buscar un usuario por ID.
+- Crear usuarios.
+- Actualizar datos.
+- Cambiar contrasena.
+- Activar o desactivar usuarios.
+- Asignar usuarios a grupos.
+
+Cuando se elimina un usuario normalmente no se borra fisicamente.
+Se cambia Activo a false.
+Eso ayuda a conservar historial y evitar perder datos.
+
+GruposService permite:
+
+- Crear grupos.
+- Editar grupos.
+- Eliminar grupos.
+- Asignar usuarios a grupos.
+- Reemplazar la lista completa de alumnos de un grupo.
+
+La tabla UsuarioGrupo permite una relacion entre usuarios y grupos.
+
+
+15. RESULTADOS, DASHBOARD Y REPORTES
+
+El modulo ResultadosService junta la informacion de los dos tests.
+
+El metodo buscar puede traer:
+
+- Solo resultados VARK.
+- Solo resultados de personalidad.
+- Todos los resultados.
+
+Tambien puede filtrar por usuario, grupo o texto de busqueda.
+
+El metodo mios trae solo los resultados del usuario que inicio sesion.
+
+El metodo dashboard calcula estadisticas generales:
+
+- Total de usuarios.
+- Total de alumnos.
+- Total de administradores.
+- Total de grupos.
+- Total de contactos.
+- Total de resultados VARK.
+- Total de resultados de personalidad.
+
+Tambien genera distribuciones para graficas:
+
+- Distribucion VARK por resultado final.
+- Distribucion de tipos MBTI.
+- Promedios por grupo.
+
+El metodo reportesDatos prepara informacion para exportar reportes desde el panel admin.
+
+
+16. CONTACTO
+
+El modulo de contacto permite que cualquier visitante mande un mensaje desde la pagina publica.
+
+ContactoService valida que existan:
+
+- Nombre.
+- Correo.
+- Mensaje.
+
+Despues guarda el mensaje en la tabla Contacto.
+
+En el panel admin, los administradores pueden buscar, ver y eliminar mensajes.
+
+
+17. FRONTEND PUBLICO: public/index.html
+
+El archivo public/index.html es la pagina principal para alumnos.
+
+Tiene secciones:
+
+- Sesion: login y registro.
+- VARK: formulario del test VARK.
+- Personalidad: formulario del test de personalidad.
+- Resultados: tabla con resultados del alumno.
+- Dashboard: graficas generales.
+- Contacto: formulario de mensaje.
+
+Tambien carga:
+
+- styles.css para los estilos.
+- Chart.js para graficas.
+- app.js para la logica del navegador.
+
+
+18. FRONTEND PUBLICO: public/app.js
+
+El archivo public/app.js maneja la interaccion del alumno.
+
+Tiene un objeto state donde guarda:
+
+- token.
+- usuario.
+- cantidad de preguntas.
+- graficas creadas.
+
+La funcion api es una funcion reutilizable para hacer peticiones al backend.
+Siempre llama a rutas que empiezan con /api.
+Si existe token, agrega el header Authorization.
+
+Las funciones principales son:
+
+- login: inicia sesion.
+- register: registra un alumno.
+- logout: cierra sesion.
+- restoreSession: restaura la sesion desde localStorage.
+- loadGrupos: carga los grupos para el registro.
+- renderPreguntas: carga preguntas VARK y personalidad.
+- submitVark: envia respuestas VARK.
+- submitPersonalidad: envia respuestas de personalidad.
+- loadMine: carga resultados propios.
+- loadDashboard: carga estadisticas generales.
+- contacto: envia el formulario de contacto.
+- drawChart: dibuja graficas con Chart.js.
+
+Cuando se carga la pagina, app.js ejecuta:
+
+Promise.all([restoreSession(), loadGrupos(), renderPreguntas(), loadDashboard()])
+
+Eso significa que al abrir la pagina se restaura la sesion, se cargan grupos,
+se cargan preguntas y se dibuja el dashboard.
+
+
+19. ESTILOS: public/styles.css
+
+El archivo public/styles.css define la apariencia del sitio publico.
+
+Maneja:
+
+- Barra superior.
+- Formularios.
+- Botones.
+- Secciones.
+- Tablas.
+- Tarjetas de estadisticas.
+- Contenedores de graficas.
+- Adaptacion visual para diferentes tamanos de pantalla.
+
+No contiene logica, solo presentacion visual.
+
+
+20. PANEL ADMIN: public/admin/index.html
+
+El panel admin esta en public/admin/index.html.
+
+Tiene primero una pantalla de login para administradores.
+Despues, si el login es correcto, muestra el layout del administrador.
+
+Sus secciones son:
+
+- Dashboard.
+- Usuarios.
+- Grupos.
+- Preguntas.
+- Resultados.
+- Contactos.
+
+En usuarios se pueden crear, editar, filtrar y activar o desactivar usuarios.
+En grupos se pueden crear grupos y asignar alumnos.
+En preguntas se pueden gestionar preguntas VARK y preguntas de personalidad.
+En resultados se pueden buscar resultados y exportar reportes.
+En contactos se pueden revisar mensajes enviados desde la pagina publica.
+
+
+21. PANEL ADMIN: public/admin/admin.js
+
+El archivo public/admin/admin.js contiene toda la logica del panel administrativo.
+
+Al igual que app.js, usa un objeto state para guardar datos de sesion y datos cargados.
+
+Sus funciones principales son:
+
+- login y logout: controlan la sesion de administrador.
+- checkAuth: revisa si el token actual todavia es valido.
+- showSection: cambia entre secciones del panel.
+- initAdmin: carga los datos iniciales del panel.
+- loadUsuarios y renderUsuarios: cargan y muestran usuarios.
+- saveUsuario: crea o actualiza usuarios.
+- toggleUsuario: activa o desactiva usuarios.
+- loadGrupos y renderGrupos: cargan y muestran grupos.
+- saveGrupo: crea o edita grupos.
+- saveAsignaciones: asigna alumnos a grupos.
+- loadPreguntas y renderPreguntas: cargan preguntas de ambos tests.
+- savePregunta: crea o edita preguntas con sus opciones.
+- buscarResultados: consulta resultados con filtros.
+- generarPdf, exportCsv y descargarJson: generan reportes.
+- loadDashboard: carga datos para estadisticas y graficas.
+- drawChart: dibuja graficas.
+- loadContactos: carga mensajes de contacto.
+- deleteContacto: elimina mensajes.
+
+Este archivo se comunica con la API usando fetch.
+Cada accion del panel admin llama a una ruta protegida del backend.
+
+
+22. SEED DE DATOS: prisma/seed.js
+
+El archivo prisma/seed.js sirve para cargar datos iniciales.
+
+Crea:
+
+- Un usuario administrador.
+- Grupos de ejemplo.
+- Preguntas de VARK.
+- Preguntas de personalidad.
+
+Esto ayuda a que el sistema se pueda probar rapidamente sin capturar todo desde cero.
+
+El seed usa bcrypt para guardar la contrasena del administrador de forma encriptada.
+
+
+23. FLUJO COMPLETO DEL PROYECTO
+
+El flujo general es este:
+
+1. El usuario abre http://localhost:3000.
+2. El navegador carga public/index.html, styles.css y app.js.
+3. app.js pide al backend las preguntas y grupos.
+4. El alumno se registra o inicia sesion.
+5. El backend valida los datos y devuelve un token JWT.
+6. El token se guarda en localStorage.
+7. El alumno responde VARK o personalidad.
+8. app.js envia las respuestas al backend.
+9. El servicio correspondiente calcula los puntos.
+10. Prisma guarda respuestas, resultados e historial en SQL Server.
+11. El frontend muestra el resultado y actualiza graficas.
+12. El alumno puede consultar su historial.
+13. El administrador entra a /admin.
+14. El administrador gestiona usuarios, grupos, preguntas, resultados y reportes.
+
+
+24. EJEMPLO DE EXPLICACION RAPIDA DEL FLUJO VARK
+
+Si el profesor me pregunta como funciona VARK, puedo decir:
+
+"Las preguntas VARK se guardan en la tabla PreguntaVARK y cada opcion se guarda en
+OpcionVARK. Cada opcion tiene un TipoVARK: V, A, R o K. Cuando el alumno selecciona
+opciones, el frontend manda los IDs al endpoint /api/vark/responder. El backend busca
+esas opciones, suma un punto a la categoria correspondiente y guarda el resultado en
+ResultadoVARK. Si una categoria gana, ese es el resultado; si hay empate, se guarda como
+Multimodal."
+
+
+25. EJEMPLO DE EXPLICACION RAPIDA DEL FLUJO DE PERSONALIDAD
+
+Si el profesor me pregunta como funciona personalidad, puedo decir:
+
+"Las opciones de personalidad tienen una Dimension: E, I, S, N, T, F, J o P. El sistema
+obliga a responder una opcion por cada pregunta. Luego suma las letras y compara pares:
+E contra I, S contra N, T contra F y J contra P. Con las letras ganadoras forma el tipo
+MBTI final, por ejemplo ESTJ o INFP. Despues guarda las respuestas, el resultado y el
+historial."
+
+
+26. SEGURIDAD DEL PROYECTO
+
+El proyecto tiene varias medidas de seguridad:
+
+- Las contrasenas se guardan con bcrypt.
+- Las sesiones usan JWT.
+- Las rutas administrativas requieren rol ADMIN.
+- Las rutas de resultados propios requieren sesion iniciada.
+- El backend valida datos antes de guardarlos.
+- Los errores se manejan de forma centralizada en server.js.
+- El frontend escapa texto con escapeHTML para evitar insertar HTML peligroso.
+
+
+27. POSIBLES PREGUNTAS DEL PROFESOR Y RESPUESTAS
+
+Pregunta: Por que usaste Prisma?
+Respuesta: Porque Prisma permite manejar la base de datos desde JavaScript de forma mas
+ordenada. En vez de escribir SQL manual para cada consulta, uso metodos como findMany,
+create, update y delete.
+
+Pregunta: Donde se calcula el resultado?
+Respuesta: El resultado no se calcula en el HTML. Se calcula en los servicios del backend:
+VarkService y PersonalidadService. Eso es mejor porque la logica principal queda protegida
+en el servidor.
+
+Pregunta: Como sabes quien esta usando el sistema?
+Respuesta: Cuando el usuario inicia sesion, el backend genera un token JWT. En cada peticion
+protegida, el frontend manda ese token. El middleware authenticate lo valida y agrega el
+usuario a req.user.
+
+Pregunta: Que diferencia hay entre controlador y servicio?
+Respuesta: El controlador recibe la peticion y responde. El servicio contiene la logica
+del negocio y consulta la base de datos.
+
+Pregunta: Como se protegen las rutas de administrador?
+Respuesta: Con el middleware requireAdmin. Primero valida el token y despues revisa que
+el rol del usuario sea ADMIN.
+
+Pregunta: Como se guardan los resultados?
+Respuesta: Se guardan en ResultadoVARK o ResultadoPersonalidad, y tambien se registra una
+entrada en HistorialResultados para conservar el historial de pruebas.
+
+Pregunta: Que hace el dashboard?
+Respuesta: El dashboard consulta resultados y calcula conteos, distribuciones y promedios
+por grupo. Esos datos se usan para mostrar graficas en la pagina publica y en el panel admin.
+
+
+28. CIERRE DE LA EXPOSICION
+
+Para concluir, este proyecto integra frontend, backend y base de datos.
+El alumno puede registrarse, iniciar sesion, responder pruebas y ver resultados.
+El administrador puede gestionar la informacion y consultar reportes.
+
+La parte mas importante del proyecto es que la logica esta separada:
+
+- Las rutas organizan los endpoints.
+- Los controladores reciben y responden peticiones.
+- Los servicios aplican las reglas del sistema.
+- Prisma conecta con SQL Server.
+- El frontend consume la API y muestra la informacion al usuario.
+
+Eso hace que el sistema sea mas ordenado, mantenible y facil de explicar.
+

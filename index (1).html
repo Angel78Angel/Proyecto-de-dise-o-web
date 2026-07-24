@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Admin | VARK y Personalidad</title>
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/admin/admin.css">
+  </head>
+  <body>
+    <section id="loginScreen" class="admin-login">
+      <form id="adminLoginForm" class="login-card">
+        <h1>Panel administrador</h1>
+        <input name="correo" type="email" placeholder="Correo admin" autocomplete="username" required>
+        <input name="password" type="password" placeholder="Password" autocomplete="current-password" required>
+        <p id="loginFeedback" class="form-feedback" role="alert"></p>
+        <button class="button primary" type="submit">Entrar</button>
+        <a class="back-link" href="/">Volver al sitio</a>
+      </form>
+    </section>
+
+    <div id="adminLayout" hidden>
+      <aside class="sidebar">
+        <a class="brand" href="/">VARK + Personalidad</a>
+        <nav class="side-nav">
+          <a href="#dashboard" data-section="dashboard" class="active">Dashboard</a>
+          <a href="#usuarios" data-section="usuarios">Usuarios</a>
+          <a href="#grupos" data-section="grupos">Grupos</a>
+          <a href="#preguntas" data-section="preguntas">Preguntas</a>
+          <a href="#resultados" data-section="resultados">Resultados</a>
+          <a href="#contactos" data-section="contactos">Contacto</a>
+        </nav>
+        <div class="side-footer">
+          <span id="adminUser">Admin</span>
+          <button class="button ghost" id="adminLogout" type="button">Cerrar sesion</button>
+        </div>
+      </aside>
+
+      <main class="admin-main">
+        <header class="admin-header">
+          <h2 id="pageTitle">Dashboard</h2>
+          <div class="header-actions">
+            <button class="button" id="refreshAdmin" type="button">Actualizar</button>
+            <a class="button ghost" href="/">Sitio publico</a>
+          </div>
+        </header>
+
+        <section id="dashboard" class="admin-section">
+          <div class="stats-grid">
+            <div class="stat-card"><span id="statUsuarios" class="stat-number">0</span><span class="stat-label">Usuarios</span></div>
+            <div class="stat-card"><span id="statAlumnos" class="stat-number">0</span><span class="stat-label">Alumnos</span></div>
+            <div class="stat-card"><span id="statAdmins" class="stat-number">0</span><span class="stat-label">Admins</span></div>
+            <div class="stat-card"><span id="statGrupos" class="stat-number">0</span><span class="stat-label">Grupos</span></div>
+            <div class="stat-card"><span id="statTests" class="stat-number">0</span><span class="stat-label">Tests</span></div>
+            <div class="stat-card"><span id="statContactos" class="stat-number">0</span><span class="stat-label">Contactos</span></div>
+          </div>
+          <div class="grid two chart-grid">
+            <div class="chart-panel">
+              <h3>VARK</h3>
+              <canvas id="adminVarkChart"></canvas>
+              <div id="adminVarkFallback" class="chart-fallback"></div>
+            </div>
+            <div class="chart-panel">
+              <h3>Personalidad</h3>
+              <canvas id="adminPersonalidadChart"></canvas>
+              <div id="adminPersonalidadFallback" class="chart-fallback"></div>
+            </div>
+          </div>
+          <div class="grid two">
+            <div class="chart-panel">
+              <h3>VARK por grupo</h3>
+              <div class="table-scroll">
+                <table class="mini-table">
+                  <thead><tr><th>Grupo</th><th>Total</th><th>V</th><th>A</th><th>R</th><th>K</th></tr></thead>
+                  <tbody id="varkGrupoBody"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="chart-panel">
+              <h3>Personalidad por grupo</h3>
+              <div class="table-scroll">
+                <table class="mini-table">
+                  <thead><tr><th>Grupo</th><th>Total</th><th>E</th><th>I</th><th>S</th><th>N</th><th>T</th><th>F</th><th>J</th><th>P</th></tr></thead>
+                  <tbody id="personalidadGrupoBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="usuarios" class="admin-section" hidden>
+          <form id="usuarioForm" class="panel">
+            <h2>Gestion de usuarios</h2>
+            <input name="UsuarioID" type="hidden">
+            <div class="grid two">
+              <input name="Nombre" placeholder="Nombre" required>
+              <input name="Correo" type="email" placeholder="Correo" required>
+              <input name="Password" type="password" placeholder="Password">
+              <select name="TipoUsuario">
+                <option value="ALUMNO">ALUMNO</option>
+                <option value="ADMIN">ADMIN</option>
+              </select>
+              <select name="GrupoID" id="usuarioGrupo"></select>
+              <label class="check-line"><input name="Activo" type="checkbox" checked> Activo</label>
+            </div>
+            <div class="form-actions">
+              <button class="button primary" type="submit">Guardar usuario</button>
+              <button class="button ghost" id="cancelUsuarioEdit" type="button" hidden>Cancelar</button>
+            </div>
+          </form>
+          <div class="toolbar admin-toolbar">
+            <input id="usuarioSearch" placeholder="Buscar usuario o correo">
+            <select id="usuarioRol">
+              <option value="">Todos los roles</option>
+              <option value="ALUMNO">ALUMNO</option>
+              <option value="ADMIN">ADMIN</option>
+            </select>
+            <select id="usuarioEstado">
+              <option value="true">Activos</option>
+              <option value="false">Inactivos</option>
+              <option value="">Todos</option>
+            </select>
+            <select id="usuarioGrupoFiltro"></select>
+            <button class="button" id="buscarUsuarios" type="button">Buscar</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Grupos</th><th>Estado</th><th>Acciones</th></tr></thead>
+              <tbody id="usuariosBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="grupos" class="admin-section" hidden>
+          <form id="grupoForm" class="panel">
+            <h2>Gestion de grupos</h2>
+            <input name="GrupoID" type="hidden">
+            <div class="grid two">
+              <input name="Nombre" placeholder="Nombre del grupo" required>
+              <input name="Descripcion" placeholder="Descripcion">
+            </div>
+            <div class="form-actions">
+              <button class="button primary" type="submit">Guardar grupo</button>
+              <button class="button ghost" id="cancelGrupoEdit" type="button" hidden>Cancelar</button>
+            </div>
+          </form>
+
+          <form id="asignacionForm" class="panel assignment-panel">
+            <h2>Asignaciones</h2>
+            <select id="assignGrupo" required></select>
+            <select id="assignUsuarios" multiple size="7"></select>
+            <button class="button" type="submit">Guardar asignaciones</button>
+          </form>
+
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Grupo</th><th>Descripcion</th><th>Usuarios</th><th>Acciones</th></tr></thead>
+              <tbody id="gruposBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="preguntas" class="admin-section" hidden>
+          <form id="preguntaForm" class="panel">
+            <h2>Gestion de preguntas</h2>
+            <input name="PreguntaID" type="hidden">
+            <div class="grid two">
+              <select name="TipoTest" id="preguntaTipo">
+                <option value="VARK">VARK</option>
+                <option value="PERSONALIDAD">Personalidad</option>
+              </select>
+              <textarea name="Pregunta" placeholder="Pregunta" required></textarea>
+            </div>
+            <div id="opcionesEditor" class="options-editor"></div>
+            <div class="form-actions">
+              <button class="button primary" type="submit">Guardar pregunta</button>
+              <button class="button ghost" id="cancelPreguntaEdit" type="button" hidden>Cancelar</button>
+            </div>
+          </form>
+          <div class="toolbar admin-toolbar">
+            <select id="preguntaFiltro">
+              <option value="TODOS">Todas</option>
+              <option value="VARK">VARK</option>
+              <option value="PERSONALIDAD">Personalidad</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Test</th><th>Pregunta</th><th>Opciones</th><th>Acciones</th></tr></thead>
+              <tbody id="preguntasBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="resultados" class="admin-section" hidden>
+          <div class="panel">
+            <h2>Busqueda avanzada</h2>
+            <div class="toolbar">
+              <select id="resultadoTipo">
+                <option value="TODOS">Todos</option>
+                <option value="VARK">VARK</option>
+                <option value="PERSONALIDAD">Personalidad</option>
+              </select>
+              <input id="resultadoQ" placeholder="Usuario o correo">
+              <select id="resultadoGrupo"></select>
+              <button class="button primary" id="buscarResultados" type="button">Buscar</button>
+              <button class="button" id="generarPdf" type="button">PDF ficha</button>
+              <button class="button" id="exportCsv" type="button">CSV</button>
+              <button class="button ghost" id="generarJson" type="button">JSON</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Fecha</th><th>Usuario</th><th>Grupo</th><th>Test</th><th>Resultado</th><th>Puntajes</th></tr></thead>
+              <tbody id="resultadosBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="contactos" class="admin-section" hidden>
+          <div class="toolbar admin-toolbar">
+            <input id="contactoSearch" placeholder="Buscar contacto o mensaje">
+            <button class="button" id="buscarContactos" type="button">Buscar</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Fecha</th><th>Nombre</th><th>Correo</th><th>Mensaje</th><th>Acciones</th></tr></thead>
+              <tbody id="contactosBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div id="toast" class="toast" hidden></div>
+    <script src="/admin/admin.js"></script>
+  </body>
+</html>

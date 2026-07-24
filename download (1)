@@ -1,0 +1,6 @@
+PORT=3000
+JWT_SECRET=cambia_este_secreto_en_produccion
+JWT_EXPIRES_IN=8h
+BCRYPT_ROUNDS=10
+
+DATABASE_URL="sqlserver://LAPTOP-MSP9LRN3:1433;database=VARK_Personalidad;user=sa;password=2002;encrypt=true;trustServerCertificate=true"

@@ -1,0 +1,509 @@
+const state = {
+  token: localStorage.getItem("token"),
+  usuario: JSON.parse(localStorage.getItem("usuario") || "null"),
+  testCounts: {
+    vark: 0,
+    personalidad: 0
+  },
+  charts: {}
+};
+
+const chartColors = ["#2563eb", "#059669", "#d97706", "#dc2626", "#7c3aed", "#0f766e", "#be123c", "#4b5563"];
+
+const $ = (selector) => document.querySelector(selector);
+
+function authHeaders() {
+  return state.token ? { Authorization: `Bearer ${state.token}` } : {};
+}
+
+async function api(path, options = {}) {
+  const response = await fetch(`/api${path}`, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeaders(),
+      ...(options.headers || {})
+    }
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || "No se pudo completar la operacion.");
+  return data;
+}
+
+function setSession(session) {
+  state.token = session?.token || null;
+  state.usuario = session?.usuario || null;
+
+  if (state.token) {
+    localStorage.setItem("token", state.token);
+    localStorage.setItem("usuario", JSON.stringify(state.usuario));
+  } else {
+    localStorage.removeItem("token");
+    localStorage.removeItem("usuario");
+  }
+
+  renderSession();
+}
+
+function renderSession() {
+  const logged = Boolean(state.token && state.usuario);
+  $("#sessionInfo").hidden = !logged;
+  $("#sessionUser").textContent = logged
+    ? `${state.usuario.Nombre} (${state.usuario.TipoUsuario})`
+    : "";
+}
+
+function message(target, text) {
+  target.innerHTML = `<div class="empty">${escapeHTML(text)}</div>`;
+}
+
+function option(value, text) {
+  const el = document.createElement("option");
+  el.value = value;
+  el.textContent = text;
+  return el;
+}
+
+function fmtDate(value) {
+  return value ? new Date(value).toLocaleString("es-MX") : "";
+}
+
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    "\"": "&quot;",
+    "'": "&#39;"
+  }[char]));
+}
+
+function ensureAlumno() {
+  if (!state.token) throw new Error("Inicia sesion para responder el test.");
+}
+
+async function loadGrupos() {
+  const grupos = await api("/grupos");
+  const select = $("#registerGrupo");
+  select.replaceChildren(option("", "Sin grupo"));
+  grupos.forEach((grupo) => select.append(option(grupo.GrupoID, grupo.Nombre)));
+}
+
+async function login(event) {
+  event.preventDefault();
+  const data = Object.fromEntries(new FormData(event.currentTarget));
+  setSession(await api("/auth/login", {
+    method: "POST",
+    body: JSON.stringify(data)
+  }));
+  await loadMine();
+}
+
+async function register(event) {
+  event.preventDefault();
+  const data = Object.fromEntries(new FormData(event.currentTarget));
+  setSession(await api("/auth/register", {
+    method: "POST",
+    body: JSON.stringify(data)
+  }));
+  event.currentTarget.reset();
+  await loadMine();
+}
+
+function logout() {
+  setSession(null);
+  $("#mineBody").innerHTML = "";
+}
+
+async function restoreSession() {
+  if (!state.token) return renderSession();
+  try {
+    state.usuario = await api("/auth/me");
+    localStorage.setItem("usuario", JSON.stringify(state.usuario));
+  } catch {
+    setSession(null);
+  }
+  renderSession();
+}
+
+async function renderPreguntas() {
+  const [vark, personalidad] = await Promise.all([
+    api("/vark/preguntas"),
+    api("/personalidad/preguntas")
+  ]);
+
+  state.testCounts.vark = vark.length;
+  state.testCounts.personalidad = personalidad.length;
+
+  const varkForm = $("#varkForm");
+  if (!vark.length) {
+    message(varkForm, "No hay preguntas VARK registradas.");
+  } else {
+    varkForm.innerHTML = vark.map((pregunta, index) => `
+      <article class="question" data-question-id="${pregunta.PreguntaID}">
+        <strong>${index + 1}. ${escapeHTML(pregunta.Pregunta)}</strong>
+        ${pregunta.opciones.map((opcion) => `
+          <label class="option">
+            <input type="checkbox" name="vark-${pregunta.PreguntaID}" value="${opcion.OpcionID}">
+            <span>${escapeHTML(opcion.Texto)}</span>
+            <b>${escapeHTML(opcion.TipoVARK)}</b>
+          </label>
+        `).join("")}
+      </article>
+    `).join("");
+  }
+
+  const personalidadForm = $("#personalidadForm");
+  if (!personalidad.length) {
+    message(personalidadForm, "No hay preguntas de personalidad registradas.");
+  } else {
+    personalidadForm.innerHTML = personalidad.map((pregunta, index) => `
+      <article class="question" data-question-id="${pregunta.PreguntaID}">
+        <strong>${index + 1}. ${escapeHTML(pregunta.Pregunta)}</strong>
+        ${pregunta.opciones.map((opcion) => `
+          <label class="option">
+            <input type="radio" name="personalidad-${pregunta.PreguntaID}" value="${opcion.OpcionID}">
+            <span>${escapeHTML(opcion.Texto)}</span>
+            <b>${escapeHTML(opcion.Dimension)}</b>
+          </label>
+        `).join("")}
+      </article>
+    `).join("");
+  }
+}
+
+function selectedValues(selector) {
+  return [...document.querySelectorAll(`${selector} input:checked`)].map((input) => Number(input.value));
+}
+
+async function submitVark() {
+  ensureAlumno();
+  if (!state.testCounts.vark) throw new Error("No hay preguntas VARK registradas.");
+  const respuestas = selectedValues("#varkForm");
+  if (!respuestas.length) throw new Error("Selecciona al menos una opcion VARK.");
+
+  const resultado = await api("/vark/responder", {
+    method: "POST",
+    body: JSON.stringify({ respuestas })
+  });
+
+  $("#varkResult").hidden = false;
+  $("#varkResult").innerHTML = `
+    <strong>${resultado.ResultadoFinal}</strong>
+    <span>Visual ${resultado.Visual} | Aural ${resultado.Aural} | Lectura ${resultado.Lectura} | Kinestesico ${resultado.Kinestesico}</span>
+  `;
+  drawChart("varkResultChart", "bar", ["Visual", "Aural", "Lectura", "Kinestesico"], [
+    resultado.Visual,
+    resultado.Aural,
+    resultado.Lectura,
+    resultado.Kinestesico
+  ], "Resultado VARK");
+  await Promise.all([loadMine(), loadDashboard()]);
+}
+
+async function submitPersonalidad() {
+  ensureAlumno();
+  if (!state.testCounts.personalidad) {
+    throw new Error("No hay preguntas de personalidad registradas.");
+  }
+  const respuestas = selectedValues("#personalidadForm");
+  if (respuestas.length !== state.testCounts.personalidad) {
+    throw new Error(`Responde las ${state.testCounts.personalidad} preguntas de personalidad.`);
+  }
+
+  const resultado = await api("/personalidad/responder", {
+    method: "POST",
+    body: JSON.stringify({ respuestas })
+  });
+
+  $("#personalidadResult").hidden = false;
+  $("#personalidadResult").innerHTML = `
+    <strong>${resultado.TipoMBTI}</strong>
+    <span>E ${resultado.E} | I ${resultado.I} | S ${resultado.S} | N ${resultado.N} | T ${resultado.T} | F ${resultado.F} | J ${resultado.J} | P ${resultado.P}</span>
+  `;
+  drawChart("personalidadResultChart", "radar", ["E", "I", "S", "N", "T", "F", "J", "P"], [
+    resultado.E,
+    resultado.I,
+    resultado.S,
+    resultado.N,
+    resultado.T,
+    resultado.F,
+    resultado.J,
+    resultado.P
+  ], "Resultado personalidad");
+  await Promise.all([loadMine(), loadDashboard()]);
+}
+
+async function loadMine() {
+  if (!state.token) return;
+  const rows = await api("/resultados/mios");
+  $("#mineBody").innerHTML = rows.map((row) => `
+    <tr>
+      <td>${fmtDate(row.Fecha)}</td>
+      <td>${row.TipoTest}</td>
+      <td>${row.Etiqueta || ""}</td>
+      <td>${scoreText(row)}</td>
+    </tr>
+  `).join("");
+}
+
+function scoreText(row) {
+  if (row.TipoTest === "VARK") {
+    return `V ${row.Visual || 0}, A ${row.Aural || 0}, R ${row.Lectura || 0}, K ${row.Kinestesico || 0}`;
+  }
+  return `E ${row.E || 0}, I ${row.I || 0}, S ${row.S || 0}, N ${row.N || 0}, T ${row.T || 0}, F ${row.F || 0}, J ${row.J || 0}, P ${row.P || 0}`;
+}
+
+function tableMessage(target, colspan, text) {
+  target.innerHTML = `<tr><td class="empty" colspan="${colspan}">${escapeHTML(text)}</td></tr>`;
+}
+
+async function loadDashboard() {
+  const data = await api("/dashboard");
+  $("#statAlumnos").textContent = data.conteos.alumnos;
+  $("#statGrupos").textContent = data.conteos.grupos;
+  $("#statVark").textContent = data.conteos.resultadosVARK;
+  $("#statPersonalidad").textContent = data.conteos.resultadosPersonalidad;
+
+  drawChart(
+    "varkChart",
+    "doughnut",
+    data.vark.distribucion.map((row) => row.Etiqueta),
+    data.vark.distribucion.map((row) => row.Total),
+    "VARK"
+  );
+
+  drawChart(
+    "personalidadChart",
+    "bar",
+    data.personalidad.distribucion.map((row) => row.Etiqueta),
+    data.personalidad.distribucion.map((row) => row.Total),
+    "Personalidad"
+  );
+}
+
+function drawChart(id, type, labels, values, label) {
+  const canvas = document.getElementById(id);
+  if (!canvas) return;
+
+  const numericValues = values.map((value) => Number(value || 0));
+  state.charts[id]?.destroy?.();
+  state.charts[id] = null;
+
+  if (!numericValues.some((value) => value > 0)) {
+    drawNativeChart(canvas, type, labels, numericValues, "Sin datos para graficar.");
+    return;
+  }
+
+  if (!window.Chart) {
+    drawNativeChart(canvas, type, labels, numericValues, label);
+    return;
+  }
+
+  state.charts[id] = new Chart(canvas, {
+    type,
+    data: {
+      labels,
+      datasets: [{
+        label,
+        data: numericValues,
+        backgroundColor: chartColors,
+        borderColor: "#ffffff",
+        borderWidth: 1
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: type !== "bar" || labels.length <= 5 }
+      },
+      scales: type === "bar" ? { y: { beginAtZero: true, ticks: { precision: 0 } } } : {}
+    }
+  });
+}
+
+function drawNativeChart(canvas, type, labels, values, label) {
+  const rect = canvas.getBoundingClientRect();
+  const width = Math.max(320, rect.width || 520);
+  const height = Math.max(240, rect.height || 280);
+  const ratio = window.devicePixelRatio || 1;
+  canvas.width = width * ratio;
+  canvas.height = height * ratio;
+  canvas.style.height = `${height}px`;
+
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  ctx.font = "12px Arial";
+
+  if (!values.some((value) => value > 0)) {
+    ctx.fillStyle = "#607086";
+    ctx.textAlign = "center";
+    ctx.fillText(label || "Sin datos para graficar.", width / 2, height / 2);
+    ctx.textAlign = "left";
+    return;
+  }
+
+  if (type === "doughnut") {
+    drawNativeDoughnut(ctx, width, height, labels, values);
+  } else if (type === "radar") {
+    drawNativeRadar(ctx, width, height, labels, values);
+  } else {
+    drawNativeBar(ctx, width, height, labels, values);
+  }
+}
+
+function drawNativeBar(ctx, width, height, labels, values) {
+  const padding = 36;
+  const max = Math.max(...values, 1);
+  const gap = 14;
+  const barWidth = Math.max(18, (width - padding * 2 - gap * (values.length - 1)) / Math.max(values.length, 1));
+
+  ctx.strokeStyle = "#d9e0ea";
+  ctx.beginPath();
+  ctx.moveTo(padding, height - padding);
+  ctx.lineTo(width - padding, height - padding);
+  ctx.stroke();
+
+  values.forEach((value, index) => {
+    const x = padding + index * (barWidth + gap);
+    const barHeight = Math.max(4, (value / max) * (height - padding * 2 - 28));
+    const y = height - padding - barHeight;
+    ctx.fillStyle = chartColors[index % chartColors.length];
+    ctx.fillRect(x, y, barWidth, barHeight);
+    ctx.fillStyle = "#172033";
+    ctx.fillText(String(value), x, y - 6);
+    ctx.fillStyle = "#607086";
+    ctx.fillText(String(labels[index]).slice(0, 12), x, height - 10);
+  });
+}
+
+function drawNativeDoughnut(ctx, width, height, labels, values) {
+  const total = values.reduce((sum, value) => sum + value, 0);
+  const cx = width / 2;
+  const cy = Math.min(118, height / 2);
+  const radius = Math.min(82, width / 4, height / 3);
+  let start = -Math.PI / 2;
+
+  values.forEach((value, index) => {
+    const angle = (value / total) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, radius, start, start + angle);
+    ctx.closePath();
+    ctx.fillStyle = chartColors[index % chartColors.length];
+    ctx.fill();
+    start += angle;
+  });
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 0.52, 0, Math.PI * 2);
+  ctx.fillStyle = "#ffffff";
+  ctx.fill();
+
+  const legendY = cy + radius + 34;
+  labels.forEach((item, index) => {
+    const x = 22 + (index % 3) * Math.max(110, width / 3.3);
+    const y = legendY + Math.floor(index / 3) * 20;
+    ctx.fillStyle = chartColors[index % chartColors.length];
+    ctx.fillRect(x, y - 10, 10, 10);
+    ctx.fillStyle = "#607086";
+    ctx.fillText(`${String(item).slice(0, 14)} (${values[index]})`, x + 16, y);
+  });
+}
+
+function drawNativeRadar(ctx, width, height, labels, values) {
+  const cx = width / 2;
+  const cy = height / 2;
+  const radius = Math.min(width, height) * 0.32;
+  const max = Math.max(...values, 1);
+
+  ctx.strokeStyle = "#d9e0ea";
+  ctx.fillStyle = "#607086";
+
+  labels.forEach((item, index) => {
+    const angle = (Math.PI * 2 * index / labels.length) - Math.PI / 2;
+    const x = cx + Math.cos(angle) * radius;
+    const y = cy + Math.sin(angle) * radius;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+    ctx.fillText(String(item), cx + Math.cos(angle) * (radius + 14), cy + Math.sin(angle) * (radius + 14));
+  });
+
+  ctx.beginPath();
+  values.forEach((value, index) => {
+    const angle = (Math.PI * 2 * index / labels.length) - Math.PI / 2;
+    const distance = (value / max) * radius;
+    const x = cx + Math.cos(angle) * distance;
+    const y = cy + Math.sin(angle) * distance;
+    if (index === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.closePath();
+  ctx.fillStyle = "rgba(37, 99, 235, .20)";
+  ctx.strokeStyle = "#2563eb";
+  ctx.lineWidth = 2;
+  ctx.fill();
+  ctx.stroke();
+}
+
+async function contacto(event) {
+  event.preventDefault();
+  const data = Object.fromEntries(new FormData(event.currentTarget));
+  await api("/contacto", {
+    method: "POST",
+    body: JSON.stringify(data)
+  });
+  event.currentTarget.reset();
+  alert("Mensaje enviado.");
+}
+
+async function init() {
+  await restoreSession();
+
+  const [grupos, preguntas, dashboard] = await Promise.allSettled([
+    loadGrupos(),
+    renderPreguntas(),
+    loadDashboard()
+  ]);
+
+  if (grupos.status === "rejected") {
+    console.error(grupos.reason);
+    $("#registerGrupo").replaceChildren(option("", "Grupos no disponibles"));
+  }
+
+  if (preguntas.status === "rejected") {
+    console.error(preguntas.reason);
+    message($("#varkForm"), `No se pudieron cargar las preguntas: ${preguntas.reason.message}`);
+    message($("#personalidadForm"), `No se pudieron cargar las preguntas: ${preguntas.reason.message}`);
+  }
+
+  if (dashboard.status === "rejected") {
+    console.error(dashboard.reason);
+    ["#statAlumnos", "#statGrupos", "#statVark", "#statPersonalidad"].forEach((selector) => {
+      $(selector).textContent = "0";
+    });
+    drawChart("varkChart", "doughnut", [], [], "Dashboard no disponible.");
+    drawChart("personalidadChart", "bar", [], [], "Dashboard no disponible.");
+  }
+
+  if (state.token) {
+    await loadMine().catch((error) => {
+      console.error(error);
+      tableMessage($("#mineBody"), 4, error.message);
+    });
+  }
+}
+
+$("#loginForm").addEventListener("submit", (event) => login(event).catch((error) => alert(error.message)));
+$("#registerForm").addEventListener("submit", (event) => register(event).catch((error) => alert(error.message)));
+$("#logoutBtn").addEventListener("click", logout);
+$("#submitVark").addEventListener("click", () => submitVark().catch((error) => alert(error.message)));
+$("#submitPersonalidad").addEventListener("click", () => submitPersonalidad().catch((error) => alert(error.message)));
+$("#refreshMine").addEventListener("click", () => loadMine().catch((error) => alert(error.message)));
+$("#contactForm").addEventListener("submit", (event) => contacto(event).catch((error) => alert(error.message)));
+
+init().catch((error) => console.error(error));

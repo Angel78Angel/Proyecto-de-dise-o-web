@@ -1,0 +1,32 @@
+{
+  "name": "vark-personalidad-web",
+  "version": "1.0.0",
+  "description": "Aplicacion web para diagnostico VARK y test de personalidad Jung/Myers-Briggs.",
+  "type": "module",
+  "scripts": {
+    "check": "node --check src/server.js && node --check public/app.js && node --check public/admin/admin.js && node --check scripts/check-db.js && prisma validate",
+    "db:check": "node scripts/check-db.js",
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "prisma:db-pull": "prisma db pull",
+    "prisma:generate": "prisma generate",
+    "prisma:db-push": "prisma db push",
+    "seed": "node prisma/seed.js"
+  },
+  "dependencies": {
+    "@prisma/client": "^5.22.0",
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2",
+    "morgan": "^1.10.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "prisma": "^5.22.0"
+  },
+  "prisma": {
+    "seed": "node prisma/seed.js"
+  }
+}
